@@ -11,26 +11,37 @@ from collections import namedtuple
 import torch
 import torch.nn as nn
 
-from mamba_ssm.models.config_mamba import MambaConfig
-from mamba_ssm.modules.mha import MHA
-from mamba_ssm.modules.mlp import GatedMLP
-from mamba_ssm.utils.generation import GenerationMixin
-from mamba_ssm.utils.hf import load_config_hf, load_state_dict_hf
+try:
+    from mamba_ssm.models.config_mamba import MambaConfig
+    from mamba_ssm.modules.mha import MHA
+    from mamba_ssm.modules.mlp import GatedMLP
+    from mamba_ssm.utils.generation import GenerationMixin
+    from mamba_ssm.utils.hf import load_config_hf, load_state_dict_hf
+    from mamba_ssm.modules.block import Block
+    from mamba_ssm.modules.mamba2 import Mamba2
+except ImportError:
+    # Fallback to local implementations
+    from mamba_ssm_fallback import (MambaConfig, MHA, GatedMLP, GenerationMixin, 
+                                   load_config_hf, load_state_dict_hf, Block, Mamba2)
 
 try:
     from mamba_ssm.ops.triton.layer_norm import RMSNorm, layer_norm_fn, rms_norm_fn
 except ImportError:
     RMSNorm, layer_norm_fn, rms_norm_fn = None, None, None
 
-from mamba_ssm.modules.block import Block
 from layers.mamba_ssm.mamba_simple import Mamba
-from mamba_ssm.modules.mamba2 import Mamba2
 
 from utils.masking import random_shuffle, unshuffle
 from einops import rearrange, reduce
 
-from python_tsp.heuristics import solve_tsp_local_search, solve_tsp_simulated_annealing, \
-    solve_tsp_lin_kernighan
+from python_tsp.heuristics import solve_tsp_local_search, solve_tsp_simulated_annealing
+# solve_tsp_lin_kernighan not available in this version
+try:
+    from python_tsp.heuristics import solve_tsp_lin_kernighan
+except ImportError:
+    def solve_tsp_lin_kernighan(*args, **kwargs):
+        # Fallback to local search if Lin-Kernighan not available
+        return solve_tsp_local_search(*args, **kwargs)
 
 
 def create_block(
@@ -181,7 +192,9 @@ class MixerTSModel(nn.Module):
         self.fused_add_norm = fused_add_norm
         if self.fused_add_norm:
             if layer_norm_fn is None or rms_norm_fn is None:
-                raise ImportError("Failed to import Triton LayerNorm / RMSNorm kernels")
+                # Disable fused kernels if Triton not available
+                print("Warning: Triton LayerNorm/RMSNorm kernels not available, disabling fused_add_norm")
+                self.fused_add_norm = False
 
         self.layers = nn.ModuleList(
             [
@@ -404,7 +417,9 @@ class MixerModel(nn.Module):
         self.fused_add_norm = fused_add_norm
         if self.fused_add_norm:
             if layer_norm_fn is None or rms_norm_fn is None:
-                raise ImportError("Failed to import Triton LayerNorm / RMSNorm kernels")
+                # Disable fused kernels if Triton not available
+                print("Warning: Triton LayerNorm/RMSNorm kernels not available, disabling fused_add_norm")
+                self.fused_add_norm = False
 
         self.layers = nn.ModuleList(
             [

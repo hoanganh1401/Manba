@@ -17,12 +17,18 @@ except ImportError:
 try:
     from mamba_ssm.ops.triton.layernorm_gated import RMSNorm as RMSNormGated, LayerNorm
 except ImportError:
-    RMSNormGated, LayerNorm = None, None
+    from mamba_ssm_fallback import RMSNormGated, LayerNorm
 
-from mamba_ssm.ops.triton.layer_norm import RMSNorm, layer_norm_fn
+try:
+    from mamba_ssm.ops.triton.layer_norm import RMSNorm, layer_norm_fn
+except ImportError:
+    RMSNorm, layer_norm_fn = None, None
 
-from mamba_ssm.ops.triton.ssd_combined import mamba_chunk_scan_combined
-from mamba_ssm.ops.triton.ssd_combined import mamba_split_conv1d_scan_combined
+try:
+    from mamba_ssm.ops.triton.ssd_combined import mamba_chunk_scan_combined
+    from mamba_ssm.ops.triton.ssd_combined import mamba_split_conv1d_scan_combined
+except ImportError:
+    from mamba_ssm_fallback import mamba_chunk_scan_combined, mamba_split_conv1d_scan_combined
 
 
 class Mamba2Simple(nn.Module):
